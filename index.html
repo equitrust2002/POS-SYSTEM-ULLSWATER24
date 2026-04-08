@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>JMB LOY ULTIMATE V11</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root { --loy-primary: #7cb342; --loy-bg: #f5f5f5; --loy-dark: #212121; }
+        body { font-family: -apple-system, system-ui, sans-serif; background: var(--loy-bg); -webkit-tap-highlight-color: transparent; }
+        .safe-top { padding-top: env(safe-area-inset-top); }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+        
+        /* SIDEBAR ANIMATION */
+        #sidebar { z-index: 9999; transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+        .nav-link { display: flex; align-items: center; gap: 20px; padding: 18px 25px; color: #9e9e9e; font-size: 14px; font-weight: 600; border-left: 4px solid transparent; }
+        .nav-link.active { color: white; background: rgba(255,255,255,0.08); border-left-color: var(--loy-primary); }
+
+        /* ITEM GRID */
+        .grid-card { aspect-ratio: 1/1; background: white; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); position: relative; overflow: hidden; border: 1px solid #e0e0e0; transition: transform 0.1s; }
+        .grid-card:active { transform: scale(0.96); }
+        .qty-badge { position: absolute; top: 0; right: 0; padding: 2px 8px; font-size: 9px; font-weight: 800; color: white; border-bottom-left-radius: 8px; }
+
+        /* SCROLLBAR HIDE */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* PRINT STYLES */
+        #print-frame { display: none; width: 210mm; background: white; color: black; padding: 15mm; position: fixed; left: -9999px; }
+        @media print {
+            body * { visibility: hidden; }
+            #print-frame, #print-frame * { visibility: visible; display: block !important; }
+            #print-frame { position: absolute; left: 0; top: 0; width: 100%; }
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <div id="overlay" onclick="closeSidebar()" class="fixed inset-0 bg-black/60 z-[9000] hidden"></div>
+
+    <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-[#212121] -translate-x-full no-print">
+        <div class="safe-top bg-[#1a1a1a] p-10 flex flex-col items-center">
+            <div class="w-16 h-16 bg-[#7cb342] rounded-3xl flex items-center justify-center text-white font-black text-3xl italic shadow-2xl">J</div>
+            <div class="text-white font-black text-[10px] tracking-[0.4em] uppercase opacity-40 mt-4">JMB ULTIMATE POS</div>
+        </div>
+        <nav class="mt-6">
+            <button onclick="view('pos')" id="btn-pos" class="nav-link active w-full"><span>🛍️</span> SALES POS</button>
+            <button onclick="view('tickets')" id="btn-tickets" class="nav-link w-full"><span>📂</span> OPEN TICKETS</button>
+            <button onclick="view('inventory')" id="btn-inventory" class="nav-link w-full"><span>📦</span> INVENTORY</button>
+            <button onclick="view('history')" id="btn-history" class="nav-link w-full"><span>📜</span> RECEIPTS</button>
+            <button onclick="view('branding')" id="btn-branding" class="nav-link w-full"><span>⚙️</span> BRANDING</button>
+        </nav>
+    </aside>
+
+    <header class="safe-top bg-[#7cb342] text-white flex items-center justify-between px-6 h-20 shrink-0 z-[1000] shadow-xl no-print">
+        <button onclick="openSidebar()" class="text-2xl p-2">☰</button>
+        <div id="view-title" class="font-black text-xs uppercase tracking-[0.2em]">Sales POS</div>
+        <button onclick="toggleCart()" class="bg-white/20 px-5 py-2.5 rounded-2xl font-black text-[11px] uppercase tracking-tighter">
+            TICKET (<span id="cart-qty">0</span>)
+        </button>
+    </header>
+
+    <main class="flex-1 relative overflow-hidden">
+        
+        <section id="view-pos" class="h-full flex flex-col">
+            <div id="category-strip" class="bg-white border-b px-4 py-3 flex gap-3 overflow-x-auto no-scrollbar shrink-0"></div>
+            <div id="pos-grid" class="flex-1 overflow-y-auto p-4 grid grid-cols-3 md:grid-cols-6 lg:grid-cols-8 gap-4 content-start"></div>
+        </section>
+
+        <section id="view-tickets" class="hidden h-full bg-white overflow-y-auto divide-y">
+            <div id="ticket-list" class="divide-y"></div>
+        </section>
+
+        <section id="view-inventory" class="hidden h-full flex flex-col bg-white">
+            <div class="p-6 border-b flex justify-between items-center bg-gray-50">
+                <h2 class="font-black text-xs uppercase italic tracking-widest text-gray-400">Stock Control</h2>
+                <div class="flex gap-2">
+                    <button onclick="exportCSV()" class="bg-white border-2 px-4 py-2 rounded-xl font-bold text-[10px]">EXPORT</button>
+                    <label class="bg-white border-2 px-4 py-2 rounded-xl font-bold text-[10px] cursor-pointer">IMPORT <input type="file" hidden onchange="importCSV(this)"></label>
+                    <button onclick="openItemModal()" class="bg-[#1071e5] text-white px-5 py-2 rounded-xl font-black text-[10px] shadow-lg">+ NEW ITEM</button>
+                </div>
+            </div>
+            <div id="inventory-list" class="flex-1 overflow-y-auto divide-y"></div>
+        </section>
+
+        <section id="view-history" class="hidden h-full bg-white overflow-y-auto divide-y">
+            <div id="history-list" class="divide-y"></div>
+        </section>
+
+        <section id="view-branding" class="hidden h-full bg-white p-8 overflow-y-auto">
+            <div class="max-w-2xl space-y-8 pb-32">
+                <h2 class="font-black text-2xl uppercase italic tracking-tighter">Receipt Branding</h2>
+                <div class="space-y-4">
+                    <div class="p-5 bg-gray-50 border-2 border-gray-100 rounded-3xl">
+                        <label class="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Main Business Title</label>
+                        <input id="set-h1" class="w-full bg-transparent font-black text-2xl uppercase outline-none focus:text-[#7cb342]">
+                    </div>
+                    <div class="p-5 bg-gray-50 border-2 border-gray-100 rounded-3xl">
+                        <label class="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Details (TIN/Address/Contact)</label>
+                        <textarea id="set-h2" rows="4" class="w-full bg-transparent font-bold text-sm outline-none"></textarea>
+                    </div>
+                    <div class="p-5 bg-gray-50 border-2 border-gray-100 rounded-3xl">
+                        <label class="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Footer Footnote</label>
+                        <input id="set-foot" class="w-full bg-transparent italic font-bold text-sm outline-none">
+                    </div>
+                </div>
+                <button onclick="saveBranding()" class="w-full bg-[#212121] text-white py-6 rounded-[30px] font-black shadow-2xl active:scale-95 transition-all uppercase tracking-widest">Apply Configuration</button>
+            </div>
+        </section>
+    </main>
+
+    <div id="cart-drawer" class="fixed inset-0 z-[8000] hidden flex flex-col justify-end">
+        <div class="bg-black/40 flex-1" onclick="toggleCart()"></div>
+        <div class="bg-white h-[85vh] rounded-t-[50px] shadow-2xl flex flex-col overflow-hidden">
+            <div class="p-8 border-b flex justify-between items-center bg-gray-50">
+                <button onclick="parkTicket()" class="text-[#1071e5] font-black text-[11px] uppercase tracking-widest">Save Ticket</button>
+                <div class="w-12 h-1.5 bg-gray-200 rounded-full"></div>
+                <button onclick="clearCart()" class="text-red-500 font-black text-[11px] uppercase tracking-widest">Discard</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <input id="cart-cust" placeholder="CUSTOMER NAME / REFERENCE" class="w-full bg-gray-100 p-5 rounded-2xl outline-none font-black uppercase text-sm">
+                <textarea id="cart-note" placeholder="SITE REMARKS / NOTES" class="w-full bg-gray-100 p-5 rounded-2xl outline-none font-bold italic text-sm h-20"></textarea>
+            </div>
+            <div id="cart-items" class="flex-1 overflow-y-auto px-6 space-y-3"></div>
+            <div class="p-10 border-t safe-bottom">
+                <div class="flex justify-between items-end mb-6">
+                    <span class="text-gray-400 font-black text-[10px] uppercase tracking-widest">Amount Due</span>
+                    <span id="cart-total" class="text-5xl font-black tracking-tighter leading-none">₱0.00</span>
+                </div>
+                <button onclick="checkout()" class="w-full bg-[#7cb342] text-white py-7 rounded-[35px] font-black text-xl shadow-2xl active:scale-95 transition-all uppercase tracking-[0.2em]">Charge & Print</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="item-modal" class="fixed inset-0 z-[9500] bg-black/80 hidden flex items-center justify-center p-6">
+        <div class="bg-white w-full max-w-sm rounded-[45px] overflow-hidden">
+            <div class="p-8 bg-[#212121] text-white flex justify-between items-center">
+                <span class="font-black text-xs uppercase tracking-widest italic">Product Registry</span>
+                <button onclick="closeItemModal()">✕</button>
+            </div>
+            <div class="p-8 space-y-6">
+                <input id="in-name" placeholder="PRODUCT DESCRIPTION" class="w-full border-b-2 py-3 outline-none font-black uppercase text-lg">
+                <div class="flex gap-4">
+                    <input id="in-price" type="number" placeholder="PRICE" class="w-1/2 border-b-2 py-3 outline-none font-black text-[#7cb342]">
+                    <input id="in-stock" type="number" placeholder="STOCK" class="w-1/2 border-b-2 py-3 outline-none font-bold">
+                </div>
+                <div class="flex gap-4">
+                    <input id="in-cat" placeholder="CATEGORY" class="w-1/2 border-b-2 py-3 outline-none text-xs font-black uppercase">
+                    <input id="in-sku" placeholder="SKU" class="w-1/2 border-b-2 py-3 outline-none font-mono text-xs">
+                </div>
+                <button onclick="saveItem()" class="w-full bg-[#7cb342] text-white py-5 rounded-[25px] font-black uppercase shadow-xl mt-4">Sync to Warehouse</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="print-frame">
+        <div style="border-bottom: 8px solid #000; padding-bottom: 30px; display: flex; justify-content: space-between; align-items: flex-start;">
+            <div>
+                <h1 id="pr-h1" style="font-size: 38px; font-weight: 900; margin: 0; line-height: 1; text-transform: uppercase;"></h1>
+                <p id="pr-h2" style="white-space: pre-wrap; font-size: 14px; margin: 15px 0 0; color: #333; font-weight: 700; line-height: 1.5;"></p>
+            </div>
+            <div style="text-align: right;">
+                <h2 style="font-size: 18px; color: #999; margin: 0; letter-spacing: 8px; font-weight: 300;">INVOICE</h2>
+                <p style="font-weight: 900; margin: 15px 0; font-size: 26px;">#<span id="pr-no"></span></p>
+                <p id="pr-date" style="font-size: 12px; font-weight: 800; color: #555;"></p>
+            </div>
+        </div>
+        <div style="margin: 50px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 50px;">
+            <div style="background: #f4f4f4; padding: 30px; border-radius: 20px; border: 1px solid #ddd;">
+                <p style="font-size: 10px; font-weight: 900; color: #888; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px;">Transmitted To</p>
+                <p id="pr-cust" style="font-size: 24px; font-weight: 900; margin: 0; text-transform: uppercase;"></p>
+            </div>
+            <div style="background: #f4f4f4; padding: 30px; border-radius: 20px; border: 1px solid #ddd;">
+                <p style="font-size: 10px; font-weight: 900; color: #888; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px;">Operation Notes</p>
+                <p id="pr-note" style="font-size: 14px; font-style: italic; margin: 0; font-weight: 700; color: #444; line-height: 1.6;"></p>
+            </div>
+        </div>
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead><tr style="background: #000; color: #fff; font-size: 12px; letter-spacing: 2px;"><th style="padding: 20px; text-align: left;">PARTICULARS</th><th style="padding: 20px; text-align: center;">QTY</th><th style="padding: 20px; text-align: right;">RATE</th><th style="padding: 20px; text-align: right;">TOTAL</th></tr></thead>
+            <tbody id="pr-body" style="font-size: 16px; font-weight: 700;"></tbody>
+            <tfoot><tr style="font-size: 32px; font-weight: 900;"><td colspan="3" style="padding: 50px 20px; text-align: right; border-top: 5px solid #000;">NET PAYABLE</td><td id="pr-total" style="padding: 50px 20px; text-align: right; border-top: 5px solid #000; background: #f0f0f0;"></td></tr></tfoot>
+        </table>
+        <div id="pr-void" style="display:none; color:rgba(255,0,0,0.1); border:20px solid rgba(255,0,0,0.1); font-size:150px; font-weight:900; transform:rotate(-20deg); position:absolute; top:35%; left:15%; pointer-events:none;">VOIDED</div>
+        <div style="margin-top: 200px; text-align: center; border-top: 1px solid #eee; padding-top: 30px;">
+            <p id="pr-foot" style="font-size: 14px; color: #666; font-style: italic; font-weight: 800;"></p>
+        </div>
+    </div>
+
+    <script>
+        let items = JSON.parse(localStorage.getItem('jmb_u11_items')) || [];
+        let rxHistory = JSON.parse(localStorage.getItem('jmb_u11_rx')) || [];
+        let openTickets = JSON.parse(localStorage.getItem('jmb_u11_tk')) || [];
+        let config = JSON.parse(localStorage.getItem('jmb_u11_cfg')) || {
+            h1: "JMB CRAFT ENTERPRISE",
+            h2: "Mining Logistics & Heavy Equipment Rental\nSurigao del Norte / Dinagat Islands\nTIN: 432-156-789-000",
+            foot: "Items received in good condition. Subject to site verification."
+        };
+        let cart = [];
+        let currentCat = 'All';
+
+        function openSidebar() { document.getElementById('sidebar').classList.remove('-translate-x-full'); document.getElementById('overlay').classList.remove('hidden'); }
+        function closeSidebar() { document.getElementById('sidebar').classList.add('-translate-x-full'); document.getElementById('overlay').classList.add('hidden'); }
+        
+        function view(v) {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`view-${v}`).classList.remove('hidden');
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            document.getElementById(`btn-${v}`).classList.add('active');
+            document.getElementById('view-title').innerText = v.replace('-',' ').toUpperCase();
+            closeSidebar(); render();
+        }
+
+        // BRANDING
+        function saveBranding() {
+            config = { h1: document.getElementById('set-h1').value, h2: document.getElementById('set-h2').value, foot: document.getElementById('set-foot').value };
+            localStorage.setItem('jmb_u11_cfg', JSON.stringify(config));
+            alert("System Branding Updated Successfully");
+        }
+
+        // TICKET LOGIC
+        function parkTicket() {
+            if(!cart.length) return;
+            openTickets.unshift({ id: Date.now(), customer: document.getElementById('cart-cust').value || "WALK-IN", notes: document.getElementById('cart-note').value || "", items: [...cart], total: cart.reduce((s,i) => s + (i.qty * i.price), 0) });
+            localStorage.setItem('jmb_u11_tk', JSON.stringify(openTickets));
+            clearCart(); toggleCart(); alert("Ticket Parked");
+        }
+        function loadTicket(id) {
+            const t = openTickets.find(x => x.id === id);
+            cart = [...t.items]; document.getElementById('cart-cust').value = t.customer; document.getElementById('cart-note').value = t.notes;
+            openTickets = openTickets.filter(x => x.id !== id);
+            localStorage.setItem('jmb_u11_tk', JSON.stringify(openTickets));
+            updateCartUI(); view('pos'); toggleCart();
+        }
+
+        // CHECKOUT & PRINT
+        function checkout() {
+            if(!cart.length) return;
+            for(let c of cart) {
+                let item = items.find(i => i.id === c.id);
+                if(item.stock < c.qty) { alert(`Out of Stock: ${item.name}`); return; }
+                item.stock -= c.qty;
+            }
+            const rx = { id: Date.now(), no: Math.floor(100000 + Math.random() * 900000), date: new Date().toLocaleString(), customer: document.getElementById('cart-cust').value || "CASH", notes: document.getElementById('cart-note').value || "-", items: [...cart], total: cart.reduce((s,i) => s + (i.qty * i.price), 0), voided: false };
+            rxHistory.unshift(rx);
+            localStorage.setItem('jmb_u11_items', JSON.stringify(items));
+            localStorage.setItem('jmb_u11_rx', JSON.stringify(rxHistory));
+            printTicket(rx.id); clearCart(); toggleCart(); render();
+        }
+
+        function printTicket(id) {
+            const r = rxHistory.find(x => x.id === id);
+            document.getElementById('pr-h1').innerText = config.h1;
+            document.getElementById('pr-h2').innerText = config.h2;
+            document.getElementById('pr-no').innerText = r.no;
+            document.getElementById('pr-date').innerText = r.date;
+            document.getElementById('pr-cust').innerText = r.customer;
+            document.getElementById('pr-note').innerText = r.notes;
+            document.getElementById('pr-foot').innerText = config.foot;
+            document.getElementById('pr-body').innerHTML = r.items.map(i => `<tr><td style="padding:20px; border-bottom:1px solid #eee; text-transform:uppercase;">${i.name}</td><td style="text-align:center;">${i.qty}</td><td style="text-align:right;">₱${i.price.toLocaleString()}</td><td style="text-align:right; font-weight:900;">₱${(i.qty*i.price).toLocaleString()}</td></tr>`).join('');
+            document.getElementById('pr-total').innerText = `₱${r.total.toLocaleString()}`;
+            document.getElementById('pr-void').style.display = r.voided ? 'block' : 'none';
+            setTimeout(() => { window.print(); }, 500);
+        }
+
+        // CSV ENGINE
+        function exportCSV() {
+            let csv = "Name,Price,Stock,Category,SKU\n";
+            items.forEach(i => csv += `"${i.name}",${i.price},${i.stock},"${i.cat}","${i.sku}"\n`);
+            const blob = new Blob([csv], {type: 'text/csv'});
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'JMB_Inventory_Export.csv'; a.click();
+        }
+        function importCSV(input) {
+            const fr = new FileReader(); fr.onload = (e) => {
+                const lines = e.target.result.split('\n').slice(1);
+                items = lines.filter(l => l.trim()).map(line => {
+                    const [n, p, s, c, sk] = line.split(',');
+                    return { id: Date.now() + Math.random(), name: n.replace(/"/g,''), price: parseFloat(p), stock: parseInt(s), cat: c.replace(/"/g,''), sku: sk ? sk.replace(/"/g,'') : 'NA' };
+                });
+                localStorage.setItem('jmb_u11_items', JSON.stringify(items)); render(); alert("Master Database Restored");
+            };
+            fr.readAsText(input.files[0]);
+        }
+
+        // CORE UI RENDER
+        function render() {
+            // POS Grid
+            const grid = document.getElementById('pos-grid');
+            grid.innerHTML = items.filter(i => currentCat === 'All' || i.cat === currentCat).map(i => `
+                <div onclick="addToCart(${i.id})" class="grid-card">
+                    <div class="w-full h-full bg-slate-100 flex items-center justify-center text-slate-300 text-5xl font-black italic">${i.name[0]}</div>
+                    <div class="qty-badge ${i.stock <= 5 ? 'bg-red-600 animate-pulse' : 'bg-black'}">${i.stock} UNITS</div>
+                    <div class="absolute bottom-0 w-full bg-white/95 p-2 text-[9px] font-black text-center truncate border-t uppercase tracking-tighter">${i.name}</div>
+                </div>
+            `).join('');
+
+            // Category Bar
+            const cats = ['All', ...new Set(items.map(i => i.cat))];
+            document.getElementById('category-strip').innerHTML = cats.map(c => `<button onclick="currentCat='${c}'; render()" class="px-6 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest ${currentCat === c ? 'bg-[#7cb342] text-white shadow-lg' : 'bg-white border text-gray-400'}">${c}</button>`).join('');
+
+            // Inventory
+            document.getElementById('inventory-list').innerHTML = items.map(i => `<div class="p-5 flex justify-between items-center bg-white"><div class="font-black text-xs uppercase">${i.name}<div class="text-[9px] text-gray-400 font-bold uppercase mt-1">SKU: ${i.sku} | CAT: ${i.cat}</div></div><div class="text-right"><div class="font-black text-[#7cb342] text-xs">₱${i.price.toLocaleString()}</div><div class="text-[10px] font-bold ${i.stock <= 5 ? 'text-red-500' : 'text-gray-400'}">STOCK: ${i.stock}</div></div></div>`).join('');
+
+            // Open Tickets
+            document.getElementById('ticket-list').innerHTML = openTickets.map(t => `<div class="p-8 flex justify-between items-center bg-white shadow-sm"><div><div class="font-black text-sm uppercase">${t.customer}</div><div class="text-[10px] text-gray-400 font-bold uppercase tracking-widest italic mt-1">${t.items.length} Items Selected — Total: ₱${t.total.toLocaleString()}</div></div><button onclick="loadTicket(${t.id})" class="bg-[#1071e5] text-white px-8 py-3.5 rounded-[20px] font-black text-[10px] tracking-[0.2em] shadow-xl">LOAD</button></div>`).join('');
+
+            // History
+            document.getElementById('history-list').innerHTML = rxHistory.map(r => `<div class="p-8 flex justify-between items-center bg-white ${r.voided ? 'opacity-30 grayscale' : ''}"><div><div class="font-black text-xs uppercase">#${r.no} — ${r.customer}</div><div class="text-[10px] text-gray-400 font-bold uppercase mt-1">${r.date}</div></div><div class="flex gap-2"><button onclick="printTicket(${r.id})" class="bg-gray-100 px-6 py-3 rounded-2xl text-[10px] font-black uppercase">Re-Print</button>${!r.voided ? `<button onclick="voidTX(${r.id})" class="bg-red-50 text-red-500 px-6 py-3 rounded-2xl text-[10px] font-black uppercase">Void</button>` : ''}</div></div>`).join('');
+        }
+
+        // HELPERS
+        function addToCart(id) { const i = items.find(x => x.id === id); const c = cart.find(x => x.id === id); if(c) c.qty++; else cart.push({...i, qty: 1}); updateCartUI(); }
+        function updateCartUI() {
+            document.getElementById('cart-items').innerHTML = cart.map((c,idx) => `<div class="flex justify-between bg-gray-50 border p-5 rounded-[25px]"><div><div class="font-black text-xs uppercase tracking-tighter">${c.name}</div><div class="text-[10px] text-gray-400 font-black tracking-widest mt-1">${c.qty} X ₱${c.price}</div></div><div class="flex items-center gap-6"><span class="font-black text-xs">₱${(c.qty*c.price).toLocaleString()}</span><button onclick="cart.splice(${idx},1); updateCartUI()" class="text-gray-300">✕</button></div></div>`).join('');
+            document.getElementById('cart-total').innerText = `₱${cart.reduce((s,i)=>s+(i.qty*i.price),0).toLocaleString()}`;
+            document.getElementById('cart-qty').innerText = cart.reduce((s,i)=>s+i.qty,0);
+        }
+        function saveItem() { items.push({ id: Date.now(), name: document.getElementById('in-name').value, price: parseFloat(document.getElementById('in-price').value) || 0, stock: parseInt(document.getElementById('in-stock').value) || 0, cat: document.getElementById('in-cat').value || 'GEN', sku: document.getElementById('in-sku').value || 'NA' }); localStorage.setItem('jmb_u11_items', JSON.stringify(items)); closeItemModal(); render(); }
+        function voidTX(id) { if(confirm("VOID TRANSACTION?")) { rxHistory.find(x => x.id === id).voided = true; localStorage.setItem('jmb_u11_rx', JSON.stringify(rxHistory)); render(); } }
+        function toggleCart() { document.getElementById('cart-drawer').classList.toggle('hidden'); }
+        function openItemModal() { document.getElementById('item-modal').classList.remove('hidden'); }
+        function closeItemModal() { document.getElementById('item-modal').classList.add('hidden'); }
+        function clearCart() { cart = []; document.getElementById('cart-cust').value = ""; document.getElementById('cart-note').value = ""; updateCartUI(); }
+
+        // BOOTSTRAP
+        document.getElementById('set-h1').value = config.h1;
+        document.getElementById('set-h2').value = config.h2;
+        document.getElementById('set-foot').value = config.foot;
+        render();
+    </script>
+</body>
+</html>
